@@ -1,0 +1,14 @@
+build/
+dist/
+dropin/
+third_party/
+work/
+dscs_probe/
+*.dll
+*.zip
+*.7z
+*.exe
+*.bin
+*.log
+__pycache__/
+*.pyc

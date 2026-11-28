@@ -1,0 +1,14 @@
+[ModLoader]
+enableConsole=false
+logLevel=2
+
+[Archive]
+packed=[]
+folder=["DSDBmod"]
+
+[Patches]
+SteamDeckFix=false
+DisableVSync=false
+FPSLimit=120
+; 1.0 = normal. Deixe 1.0 quando usar o plugin; use 2.0 para acelerar o jogo inteiro.
+Speedup=1.0

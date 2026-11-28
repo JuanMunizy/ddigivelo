@@ -1,0 +1,18 @@
+Patches binarios do DSCSModLoader
+==================================
+
+Coloque arquivos .txt nesta pasta. Cada linha ativa:
+
+  <offset>=<bytes em hex>
+
+Exemplo:
+  ; comentario
+  0x227AD6=63
+  0x57DBDA=90 90
+
+Regras verificadas no codigo do loader:
+- offset em hexadecimal, menor que 0x1029000
+- tokens com exatamente dois digitos hexadecimais por byte
+- linhas iniciadas por ';' sao comentarios
+
+Offsets sao relativos ao base do modulo principal e mudam por versao do jogo.
