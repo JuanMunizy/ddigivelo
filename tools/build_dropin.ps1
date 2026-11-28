@@ -40,6 +40,9 @@ if ($Plugin -and (Test-Path $Plugin)) {
     Copy-Item -LiteralPath (Join-Path $root "config\battle_speed.ini") -Destination (Join-Path $target "resources\battle_speed.ini") -Force
 }
 
+$guide = Join-Path $root "LEIA-ME.txt"
+if (Test-Path $guide) { Copy-Item -LiteralPath $guide -Destination (Join-Path $target "LEIA-ME.txt") -Force }
+
 Write-Output "drop-in pronto: $target"
 Write-Output "Speedup=$speedValue em app_digister/config.toml"
 Get-ChildItem -LiteralPath $target -Force | Select-Object Name, Mode | Format-Table -AutoSize

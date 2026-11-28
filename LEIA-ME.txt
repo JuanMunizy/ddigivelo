@@ -1,0 +1,63 @@
+============================================================
+  ddigivelo - Digimon Story: Cyber Sleuth CE (Steam)
+============================================================
+
+O QUE E ESTE PACOTE?
+--------------------
+Faz o jogo rodar o dobro da velocidade. Voce decide quando:
+
+    F5  = liga 2x
+    F5  = volta ao normal (1x)
+
+Funciona no mapa, nas conversas e nas batalhas.
+Nao precisa de internet, nao mexe em save, nao altera nada online.
+
+
+COMO INSTALAR
+-------------
+1) Na Steam: botao direito no jogo > Propriedades >
+   Arquivos instalados > Procurar arquivos locais...
+   (abre a pasta do jogo)
+
+2) Abra o ZIP que voce baixou e selecione TUDO que esta dentro.
+
+3) Cole dentro da pasta do jogo.
+   Se o Windows perguntar, escolha "Mesclar" / "Substituir".
+   NAO apague os arquivos que ja estavam la.
+
+4) Abra o jogo pelo Steam e aperte F5. Pronto.
+
+
+COMO TIRAR O MOD
+----------------
+Renomeie "freetype.dll.vanilla" para "freetype.dll"
+(substituindo o atual) e apague estes arquivos:
+
+    app_digister\DSCSModLoader.dll
+    resources\plugins\BattleSpeedPlugin.dll
+    resources\battle_speed.ini
+
+Ou use a Steam: Propriedades > Arquivos instalados >
+Verificar integridade dos arquivos do jogo. Volta ao original.
+
+
+O JOGO NAO ABRIU?
+-----------------
+Siga o passo "COMO TIRAR O MOD" e avise o autor do projeto.
+
+
+MUDAR A VELOCIDADE
+------------------
+Abra "resources\battle_speed.ini" e mude a linha:
+
+    factor=2.0
+
+(coloque 1.5, 3.0, etc.)
+
+
+CODIGO E AJUDA
+--------------
+https://github.com/JuanMunizy/ddigivelo
+
+Licenca do loader de terceiros: veja LICENSE e THIRD-PARTY-NOTICE.
+============================================================
