@@ -342,20 +342,23 @@ static void __cdecl on_disable(PluginInstance* self)
 }
 
 /* MSVC std::string layout (x64): 16-byte inline buffer, size at +16,
- * capacity pointer at +24. The name is short so it always stays inline. */
+ * capacity at +24. _Myres <= 15 means small-string mode (no heap pointer).
+ * The name is short so it always stays inline. */
 static void write_msvc_string(unsigned char* info, const char* text)
 {
     unsigned char* string = info + MSVC_STRING_OFFSET;
     size_t length = strlen(text);
-    uintptr_t self = (uintptr_t)string;
+    size_t capacity = 15; /* _Small_string_capacity for char on MSVC x64 */
 
     memset(string, 0, 32);
     memcpy(string, text, length);
     memcpy(string + MSVC_STRING_SIZE_OFFSET, &length, sizeof(length));
-    memcpy(string + MSVC_STRING_CAPACITY_OFFSET, &self, sizeof(self));
+    memcpy(string + MSVC_STRING_CAPACITY_OFFSET, &capacity, sizeof(capacity));
 }
 
-static void* __cdecl get_info_raw(unsigned char* out, PluginInstance* self)
+/* MSVC calls a member function returning a large struct by value with
+ * RCX = this, RDX = hidden sret buffer. Mirror that order in C. */
+static void* __cdecl get_info_raw(PluginInstance* self, unsigned char* out)
 {
     uint32_t zero = 0;
     uint32_t one = 1;
