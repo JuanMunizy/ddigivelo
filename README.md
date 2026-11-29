@@ -15,9 +15,53 @@ Mod de aceleração para **Digimon Story: Cyber Sleuth Complete Edition** (Steam
 |---|---|
 | Release do DSCSModLoader v0.1.1 | baixado em `third_party/DSCSModLoader-release` |
 | Plugin F5 | compilado em `build/BattleSpeedPlugin.dll` e ABI testada com harness |
+| Parser do INI | coberto por teste de regressão (`tests/test_parse_bytes.c`) |
 | Pacote `dropin/` | montado com o plugin dentro |
 | Detecção automática de batalha | **a derivar** na sua máquina com `tools/find_battle_state.lua` |
 | Teste em jogo | não feito aqui — o jogo ainda está sendo instalado |
+
+## Validação executada (29/11/2026)
+
+Com o MinGW e o Python portáteis incluídos em `third_party/`:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\build_plugin.ps1
+python third_party\python312\python.exe build\abi_test.py
+gcc -std=c99 -Wall -DTEST_DLL -shared -o build\test_parse_bytes.dll tests\test_parse_bytes.c -lkernel32 -luser32
+python -c "import ctypes; ctypes.WinDLL(r'build\test_parse_bytes.dll').run_tests()"
+```
+
+Resultados:
+
+- `build_plugin.ps1`: DLL gerada sem erros.
+- `abi_test.py`: `PluginInfo` válida (`Battle2x`, tamanho 8, capacity 15) e
+  chamadas `setSpeedup` observadas em `2.0 → 1.0` (o `1.0` final vem do
+  `on_disable`).
+- `test_parse_bytes`: `OK` — cobre 1 byte, múltiplos bytes, separadores
+  `, ; espaço`, ímpar rejeitado, limite `max` e `parse_hex`.
+
+### Bugs corrigidos nesta rodada
+
+- `parse_bytes()` não terminava o buffer `compact` com `\0`: `parse_hex()`
+  lia lixo da stack e a assinatura automática podia falhar.
+- `parse_hex()` consumia a string inteira em vez de um par de dígitos; agora
+  `parse_byte_pair()` lê exatamente dois nibbles.
+- `parse_bytes()` retornava `i/2 + 1` (um byte a mais do que o real), o que
+  fazia o modo `auto` comparar um byte inexistente.
+- `parse_bytes()` com `max` atingido não avançava `i` antes do `break` e
+  retornava 0.
+- `parse_hex()` fazia `trim()` sobre o buffer do chamador (possível escrita em
+  string literal); agora copia para buffer local.
+- `on_enable()` podia iniciar mais de um worker se chamado duas vezes; agora
+  há guarda com `InterlockedCompareExchange`.
+- `on_disable()` podia ter o speedup reaplicado pelo worker antes de ele sair;
+  agora espera o evento `worker_done` (até 1 s) antes de forçar `1.0`.
+- Log dizia sempre `speedup=2.0` mesmo com `factor` diferente.
+- `is_readable()` podia estourar o ponteiro ao somar `query + length`.
+- Comentário do INI dizia `F2`; o hotkey correto é `F5`.
+
+> Não houve teste dentro do jogo. O modo `auto` depende de RVA derivado na
+> máquina do usuário; os testes acima cobrem apenas ABI, build e parser.
 
 ## Instalar
 
@@ -72,6 +116,8 @@ digimon/
 │  ├─ inspect_mvgl.py          # wrapper do MVGLToolsCLI
 │  └─ make_release.py          # zip alternativo
 ├─ third_party/                # loader, MVGLTools, MinGW, Python, CMake
+├─ tests/
+│  └─ test_parse_bytes.c       # regressão do parser do INI (compila o .c real)
 ├─ build/                      # DLL compilado + harness de teste
 ├─ dropin/                     # pronto para copiar na raiz do jogo
 └─ resources/patches/LEIA.txt  # formato de patches binários

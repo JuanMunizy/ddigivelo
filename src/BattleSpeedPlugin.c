@@ -71,6 +71,7 @@ static Config config;
 static volatile LONG running = 0;
 static volatile LONG manual_override = 0;
 static PluginInstance* plugin_instance = NULL;
+static HANDLE worker_done = NULL;
 
 static void* plugin_vtable[3];
 
@@ -86,9 +87,16 @@ static char* trim(char* text)
 
 static int parse_hex(const char* text, uint64_t* value)
 {
+    char buffer[64];
     uint64_t result = 0;
-    const char* cursor = trim((char*)text);
+    const char* cursor;
     int digits = 0;
+    size_t length = strlen(text);
+
+    /* trim() grava o NUL final; nunca modify o buffer do chamador. */
+    if (length >= sizeof(buffer)) return 0;
+    memcpy(buffer, text, length + 1);
+    cursor = trim(buffer);
 
     if (cursor[0] == '0' && (cursor[1] == 'x' || cursor[1] == 'X')) cursor += 2;
     for (; *cursor; ++cursor)
@@ -106,6 +114,23 @@ static int parse_hex(const char* text, uint64_t* value)
     return 1;
 }
 
+static int hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static int parse_byte_pair(const char* text, unsigned char* output)
+{
+    int high = hex_nibble(text[0]);
+    int low = hex_nibble(text[1]);
+    if (high < 0 || low < 0) return 0;
+    *output = (unsigned char)((high << 4) | low);
+    return 1;
+}
+
 static int parse_bytes(const char* text, unsigned char* output, int max)
 {
     char compact[64];
@@ -114,16 +139,20 @@ static int parse_bytes(const char* text, unsigned char* output, int max)
 
     for (; *text && count < (int)sizeof(compact) - 1; ++text)
         if (*text != ' ' && *text != '\t' && *text != ',' && *text != ';') compact[count++] = *text;
+    compact[count] = '\0'; /* sem isto, parse_hex lê lixo da stack */
     if (count % 2 != 0) return 0;
 
     for (i = 0; i + 1 < count; i += 2)
     {
-        uint64_t byte = 0;
-        if (!parse_hex(compact + i, &byte) || byte > 0xFF) return 0;
-        output[i / 2] = (unsigned char)byte;
-        if (i / 2 + 1 >= max) break;
+        if (!parse_byte_pair(compact + i, &output[i / 2])) return 0;
+        if (i / 2 + 1 >= max)
+        {
+            i += 2; /* break pula o incremento do for */
+            break;
+        }
     }
-    return i / 2 + (count > 0 ? 1 : 0);
+    /* i já é o índice do próximo par não processado => i/2 bytes lidos. */
+    return i / 2;
 }
 
 static void parse_chain(const char* text, Config* target)
@@ -217,7 +246,8 @@ static int is_readable(const void* address, size_t length)
           protect == PAGE_EXECUTE_READ || protect == PAGE_EXECUTE_READWRITE || protect == PAGE_EXECUTE_WRITECOPY))
         return 0;
     start = (uintptr_t)info.BaseAddress;
-    return query >= start && query + length <= start + info.RegionSize;
+    if (query < start || query > start + info.RegionSize) return 0;
+    return length <= (size_t)(start + info.RegionSize - query);
 }
 
 static int battle_active(void)
@@ -306,9 +336,11 @@ static DWORD WINAPI worker(void* unused)
         {
             if (applied != config.factor)
             {
+                char message[64];
                 set_speedup(config.factor);
                 applied = config.factor;
-                log_message("speedup=2.0");
+                snprintf(message, sizeof(message), "speedup=%.1f", applied);
+                log_message(message);
             }
         }
         else if (applied != 1.0f)
@@ -319,6 +351,7 @@ static DWORD WINAPI worker(void* unused)
         }
         Sleep((DWORD)config.poll_ms);
     }
+    if (worker_done) SetEvent(worker_done);
     return 0;
 }
 
@@ -327,8 +360,19 @@ static void __cdecl on_enable(PluginInstance* self)
     (void)self;
     load_config();
     InterlockedExchange(&manual_override, 0);
-    InterlockedExchange(&running, 1);
-    QueueUserWorkItem(worker, NULL, WT_EXECUTELONGFUNCTION);
+
+    /* Um único worker por plugin: on_enable pode ser chamado mais de uma vez. */
+    if (InterlockedCompareExchange(&running, 1, 0) != 0) return;
+
+    if (!worker_done) worker_done = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (worker_done) ResetEvent(worker_done);
+    if (!QueueUserWorkItem(worker, NULL, WT_EXECUTELONGFUNCTION))
+    {
+        InterlockedExchange(&running, 0);
+        if (worker_done) SetEvent(worker_done);
+        log_message("failed to start worker");
+        return;
+    }
     log_message("enabled: F5 toggles 2x");
 }
 
@@ -337,6 +381,10 @@ static void __cdecl on_disable(PluginInstance* self)
     (void)self;
     InterlockedExchange(&running, 0);
     InterlockedExchange(&manual_override, 0);
+
+    /* Espera o worker sair antes de forçar 1.0, senão ele pode reaplicar o
+     * speedup depois do disable (race observável no log). */
+    if (worker_done) WaitForSingleObject(worker_done, 1000);
     set_speedup(1.0f);
     log_message("disabled");
 }
